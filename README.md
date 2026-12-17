@@ -29,7 +29,11 @@ The workbench is a standalone HTML file. You can download it from GitHub and ope
 
 This is a **real screenshot captured from the Gemini PT100 workbench open in the browser**, not a recreated mockup.
 
-![Live Gemini PT100 workbench screenshot](images/gemini-workbench-live-overview.png)
+![Live Gemini PT100 workbench overview screenshot](images/gemini-workbench-live-overview.png)
+
+### Live workbench — detailed browser view
+
+![Live Gemini PT100 workbench detailed screenshot](images/gemini-workbench-live-detail.png)
 
 ## Build guide
 
