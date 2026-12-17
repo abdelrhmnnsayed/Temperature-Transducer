@@ -18,3 +18,16 @@ Install Node.js, then run `cd WebDashboard`, `npm install`, and `npm run dev`.
 - The Arduino sketch's initial 0–5 V to 0–200 °C mapping is idealized and must be calibrated to the real circuit.
 - A 2-wire PT100 includes lead-wire resistance in the measurement, creating temperature error.
 - Validate excitation current/self-heating, op-amp supply and output swing, input protection, and multi-point calibration before reporting accuracy.
+
+## Visual Previews
+
+### Interactive website dashboard
+![PT100 dashboard preview](images/dashboard-preview.svg)
+
+### MATLAB simulation model
+![PT100 MATLAB simulation preview](images/matlab-simulation-preview.svg)
+
+### Conceptual circuit schematic
+![PT100 conceptual circuit schematic](images/conceptual-circuit-schematic.svg)
+
+> **Important:** These are project preview graphics, not photographs of a completed physical prototype. The schematic is conceptual and component values, signal conditioning, calibration, and hardware testing still need to be finalized and validated.
