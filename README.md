@@ -22,19 +22,14 @@ The workbench is a standalone HTML file. You can download it from GitHub and ope
 - The Arduino sketch's 0–5 V to 0–200 °C mapping is idealized and must be calibrated to the real circuit.
 - A 2-wire PT100 includes lead-wire resistance in the measurement, creating temperature error. A zero trim may compensate one point but is not true automatic lead compensation.
 - Validate excitation current/self-heating, amplifier input common-mode range and output swing, supply rails, input protection, and multi-point calibration before reporting accuracy.
-- The standalone workbench and preview graphics are educational models, not measured hardware results or a fabrication-ready circuit schematic.
+- The screenshot documents the website's current UI. Simulated readings shown in it are not measured hardware results, and the circuit is not a fabrication-ready schematic.
 - Confirm the final topology and component values before buying amplifier-specific parts.
 
-## Visual previews
+## Live website screenshot
 
-### Interactive website dashboard
-![PT100 dashboard preview](images/dashboard-preview.svg)
+This is a **real screenshot captured from the Gemini PT100 workbench open in the browser**, not a recreated mockup.
 
-### MATLAB simulation model
-![PT100 MATLAB simulation preview](images/matlab-simulation-preview.svg)
-
-### Conceptual circuit schematic
-![PT100 conceptual circuit schematic](images/conceptual-circuit-schematic.svg)
+![Live Gemini PT100 workbench screenshot](images/gemini-workbench-live-overview.png)
 
 ## Build guide
 
