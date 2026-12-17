@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tempurature Transducer — 2-Wire PT100 RTD</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for MATLAB Simulation Plots -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Custom Range Sliders */
+    input[type="range"].temp-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].temp-slider::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0ea5e9 0%, #f59e0b 55%, #f43f5e 100%);
+    }
+    input[type="range"].temp-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -6px;
+      background-color: #ffffff;
+      border: 3px solid #0284c7;
+      height: 20px;
+      width: 20px;
+      border-radius: 50%;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].temp-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"].lead-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].lead-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981 0%, #f59e0b 60%, #f43f5e 100%);
+    }
+    input[type="range"].lead-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px;
+      background-color: #f8fafc;
+      border: 2.5px solid #f59e0b;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+    }
+    /* Realistic 16x2 Character LCD Styling */
+    .lcd-bezel {
+      background: linear-gradient(145deg, #0f172a, #1e293b);
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85), 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+    .lcd-screen-blue {
+      background: radial-gradient(circle at center, #0284c7 0%, #0369a1 72%, #075985 100%);
+      box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.65);
+      color: #f0f9ff;
+      text-shadow: 0 0 8px rgba(224, 242, 254, 0.7);
+    }
+    .lcd-screen-green {
+      background: radial-gradient(circle at center, #84cc16 0%, #65a30d 72%, #4d7c0f 100%);
+      box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.6);
+      color: #0f172a;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    .lcd-cell {
+      background-color: rgba(0, 0, 0, 0.14);
+      border-radius: 2px;
+    }
+    .grid-cols-16 {
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+    }
+    /* Animated current flow in SVG */
+    .wire-flow {
+      stroke-dasharray: 6 4;
+      animation: dashFlow 1.6s linear infinite;
+    }
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -20;
+      }
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-500 selection:text-slate-950">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800 px-4 py-3 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Tempurature Transducer</h1>
+            <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 mono">2-Wire PT100 (IEC 60751)</span>
+          </div>
+          <p class="text-xs text-slate-400">2-Wire PT100 RTD · 0–200 °C to 0–5 V Signal Conditioning · Arduino Readout &amp; MATLAB Simulation</p>
+        </div>
+      </div>
+
+      <!-- 4 Interactive Tabs -->
+      <nav class="flex items-center gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800 overflow-x-auto">
+        <button onclick="switchTab('simulator')" id="tab-simulator" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-500 text-slate-950 transition whitespace-nowrap">
+          Simulator &amp; Display
+        </button>
+        <button onclick="switchTab('schematic')" id="tab-schematic" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition whitespace-nowrap">
+          Schematic &amp; Wiring
+        </button>
+        <button onclick="switchTab('arduino')" id="tab-arduino" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition whitespace-nowrap">
+          Arduino Code
+        </button>
+        <button onclick="switchTab('matlab')" id="tab-matlab" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition whitespace-nowrap">
+          MATLAB Simulation
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 sm:px-6 space-y-6">
+
+    <!-- ================================================================= -->
+    <!-- TAB 1: SIMULATOR & DISPLAY                                        -->
+    <!-- ================================================================= -->
+    <div id="view-simulator" class="space-y-6">
+
+      <!-- Real-Time KPI Telemetry Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <!-- KPI 1: PT100 Resistance -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">PT100 Resistance R(T)</div>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="kpi-rtd" class="text-2xl font-bold text-sky-400 mono">138.51</span>
+            <span class="text-xs text-slate-400 mono">Ω</span>
+          </div>
+          <div id="kpi-rtd-sub" class="text-[11px] text-slate-400 mt-1 mono">At 100.0 °C · +0.50 Ω lead</div>
+        </div>
+
+        <!-- KPI 2: Bridge Differential Voltage -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Bridge Differential V_diff</div>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="kpi-vdiff" class="text-2xl font-bold text-indigo-400 mono">168.7</span>
+            <span class="text-xs text-slate-400 mono">mV</span>
+          </div>
+          <div id="kpi-vdiff-sub" class="text-[11px] text-slate-400 mt-1 mono">V_exc = 5.00 V · R_top = 1 kΩ</div>
+        </div>
+
+        <!-- KPI 3: Instrumentation Amp Output V_out -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">In-Amp Output V_out</div>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="kpi-vout" class="text-2xl font-bold text-emerald-400 mono">1.228</span>
+            <span class="text-xs text-slate-400 mono">V</span>
+          </div>
+          <div id="kpi-vout-sub" class="text-[11px] text-emerald-400/90 mt-1 mono">Av = 7.28 V/V (LM324)</div>
+        </div>
+
+        <!-- KPI 4: 2-Wire Lead Error -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Apparent 2-Wire Lead Error</div>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="kpi-lead-err" class="text-2xl font-bold text-emerald-400 mono">0.00</span>
+            <span class="text-xs text-slate-400 mono">°C</span>
+          </div>
+          <div id="kpi-lead-sub" class="text-[11px] text-emerald-400 mt-1 mono">Zero-Trim Calibrated (ON)</div>
+        </div>
+      </section>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left Controls Column -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
+            <!-- Temperature Slider -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                  Temperature Input
+                </h2>
+                <span id="temp-display-badge" class="px-2.5 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-bold text-sm mono">100.0 °C</span>
+              </div>
+
+              <input id="temp-slider" type="range" min="0" max="200" step="0.5" value="100" class="w-full temp-slider" oninput="updateAll()" />
+
+              <div class="flex justify-between text-[11px] text-slate-500 mono">
+                <span>0.0 °C (100.00 Ω)</span>
+                <span>200.0 °C (175.86 Ω)</span>
+              </div>
+
+              <!-- Preset Buttons -->
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                <button onclick="setTemp(0)" class="px-2.5 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700/80 transition mono">0°C Ice</button>
+                <button onclick="setTemp(25)" class="px-2.5 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700/80 transition mono">25°C Room</button>
+                <button onclick="setTemp(100)" class="px-2.5 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700/80 transition mono">100°C Boiling</button>
+                <button onclick="setTemp(150)" class="px-2.5 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-orange-300 border border-slate-700/80 transition mono">150°C</button>
+                <button onclick="setTemp(200)" class="px-2.5 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700/80 transition mono">200°C Max</button>
+              </div>
+            </div>
+
+            <!-- 2-Wire Lead Resistance Slider + Zero-Trim Toggle -->
+            <div class="pt-4 border-t border-slate-800 space-y-3">
+              <div class="flex items-center justify-between">
+                <label for="lead-slider" class="text-xs font-semibold uppercase tracking-wider text-slate-300">2-Wire Lead Resistance (R_lead_total)</label>
+                <span id="lead-val-badge" class="text-xs font-bold text-amber-400 mono">0.50 Ω</span>
+              </div>
+              <input id="lead-slider" type="range" min="0" max="3.0" step="0.1" value="0.5" class="w-full lead-slider" oninput="updateAll()" />
+              <div class="flex justify-between text-[11px] text-slate-500 mono">
+                <span>0.0 Ω (Ideal)</span>
+                <span>1.5 Ω</span>
+                <span>3.0 Ω (Long Cable)</span>
+              </div>
+
+              <!-- Zero-Trim Switch -->
+              <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+                <div>
+                  <div class="text-xs font-semibold text-white">Zero-Trim Calibrated (100Ω Trimpot)</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">Adds R_lead to R_ref branch to cancel 2-wire offset</div>
+                </div>
+                <div class="relative shrink-0 ml-3">
+                  <input id="trim-toggle" type="checkbox" checked class="sr-only peer" onchange="updateAll()" />
+                  <div class="w-11 h-6 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 transition-colors"></div>
+                  <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full transition-transform peer-checked:translate-x-5"></div>
+                </div>
+              </label>
+            </div>
+
+            <!-- Arduino Scaling Mode Toggle -->
+            <div class="pt-4 border-t border-slate-800 space-y-2">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Arduino Scaling Mode</span>
+                <div class="inline-flex rounded-lg bg-slate-950 p-0.5 border border-slate-800">
+                  <button id="btn-algo-cvd" onclick="setAlgo('cvd')" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500 text-slate-950 transition">CVD Exact</button>
+                  <button id="btn-algo-linear" onclick="setAlgo('linear')" class="px-2.5 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-white transition">Linear Scaling</button>
+                </div>
+              </div>
+              <p id="algo-hint" class="text-[11px] text-slate-400 leading-relaxed">
+                <strong class="text-sky-300">CVD Exact (Quadratic Inverse):</strong> Solves the Wheatstone bridge divider equation and Callendar-Van Dusen quadratic on the Arduino for minimal error across 0–200 °C.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Display Column: 16x2 I2C LCD & Serial Monitor -->
+        <div class="lg:col-span-7 space-y-5">
+          <!-- 16x2 I2C LCD Simulator -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+                  Live 16×2 I2C Character LCD Simulator
+                </h2>
+                <p class="text-xs text-slate-400">Address <span class="mono text-sky-400">0x27</span> · Pins <span class="mono text-slate-300">A4 (SDA), A5 (SCL), 5V, GND</span></p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="setLcdTheme('blue')" id="lcd-btn-blue" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-sky-600 text-white transition">Blue / White</button>
+                <button onclick="setLcdTheme('green')" id="lcd-btn-green" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 text-slate-300 hover:text-white transition">Yellow-Green</button>
+              </div>
+            </div>
+
+            <div class="lcd-bezel rounded-2xl p-4 sm:p-6 border-2 border-slate-700">
+              <div class="flex justify-between items-center mb-2 px-1 text-[10px] tracking-widest text-slate-400 mono">
+                <span>●</span>
+                <span>1602A I2C LCD MODULE</span>
+                <span>●</span>
+              </div>
+              <div id="lcd-screen" class="lcd-screen-blue rounded-xl p-3 sm:p-5 border-4 border-slate-950 transition-all duration-300">
+                <div id="lcd-line-0" class="grid grid-cols-16 gap-1 mono text-lg sm:text-2xl font-bold text-center"></div>
+                <div id="lcd-line-1" class="grid grid-cols-16 gap-1 mono text-lg sm:text-2xl font-bold text-center mt-2"></div>
+              </div>
+              <div class="flex justify-between items-center mt-2 px-1 text-[10px] text-slate-500 mono">
+                <span>●</span>
+                <span>16-Sample Moving Average · 5.0V ADC Reference</span>
+                <span>●</span>
+              </div>
+            </div>
+
+            <!-- Live Arduino Serial Monitor -->
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  <span class="text-xs font-bold text-slate-300 mono">Arduino Serial Monitor — 9600 baud</span>
+                </div>
+                <span class="text-[11px] text-slate-500 mono">COM3</span>
+              </div>
+              <div id="serial-output" class="text-xs text-emerald-400 mono leading-relaxed space-y-1 overflow-x-auto"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 2: SCHEMATIC & WIRING                                         -->
+    <!-- ================================================================= -->
+    <div id="view-schematic" class="hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-white">2-Wire PT100 RTD Transducer — Full System Schematic</h2>
+            <p class="text-xs text-slate-400">Live node voltages automatically update from your current temperature and 2-wire lead resistance sliders.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 mono self-start">LM324 Powered by +12V · Bridge V_exc = +5.00V</span>
+        </div>
+
+        <!-- Full-Width Interactive SVG Schematic -->
+        <div class="w-full overflow-x-auto bg-slate-950 rounded-xl border border-slate-800 p-2">
+          <svg viewBox="0 0 1160 460" class="w-full h-auto min-w-[900px] select-none">
+            <defs>
+              <pattern id="schGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1e293b" stroke-width="0.6" />
+              </pattern>
+            </defs>
+            <rect width="1160" height="460" fill="url(#schGrid)" />
+
+            <!-- STAGE 1: POWER SUPPLY (12V -> 1N4007 -> 7805) -->
+            <rect x="14" y="14" width="290" height="122" rx="10" fill="rgba(15,23,42,0.85)" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 3" />
+            <text x="26" y="34" fill="#38bdf8" font-size="11" font-weight="700" font-family="JetBrains Mono">1. POWER SUPPLY (12V → 7805)</text>
+            <rect x="24" y="54" width="54" height="32" rx="5" fill="#1e293b" stroke="#64748b" stroke-width="1.5" />
+            <text x="51" y="74" text-anchor="middle" fill="#f8fafc" font-size="10" font-family="JetBrains Mono">12V DC</text>
+            <line x1="78" y1="70" x2="100" y2="70" stroke="#f59e0b" stroke-width="2" />
+            <!-- 1N4007 Diode -->
+            <polygon points="100,60 100,80 118,70" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5" />
+            <line x1="118" y1="59" x2="118" y2="81" stroke="#f59e0b" stroke-width="2" />
+            <text x="109" y="53" text-anchor="middle" fill="#fbbf24" font-size="9" font-family="JetBrains Mono">1N4007</text>
+            <line x1="118" y1="70" x2="148" y2="70" stroke="#f59e0b" stroke-width="2" />
+            <!-- 7805 Regulator -->
+            <rect x="148" y="48" width="66" height="44" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="1.8" />
+            <text x="181" y="67" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700" font-family="JetBrains Mono">7805</text>
+            <text x="181" y="82" text-anchor="middle" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">+5.00V</text>
+            <line x1="214" y1="70" x2="255" y2="70" stroke="#10b981" stroke-width="2" />
+            <circle cx="255" cy="70" r="4" fill="#10b981" />
+            <text x="255" y="56" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono">Vexc=5.00V</text>
+            <text x="159" y="114" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">12V Rail → LM324 Pin 4 | 100nF+10µF Decoupling</text>
+
+            <!-- STAGE 2: 2-WIRE PT100 WHEATSTONE BRIDGE -->
+            <rect x="14" y="150" width="335" height="296" rx="10" fill="rgba(15,23,42,0.85)" stroke="#334155" stroke-width="1.5" />
+            <text x="26" y="170" fill="#38bdf8" font-size="11" font-weight="700" font-family="JetBrains Mono">2. 2-WIRE PT100 BRIDGE</text>
+            <line x1="255" y1="70" x2="255" y2="195" stroke="#10b981" stroke-width="2" />
+            <circle cx="255" cy="195" r="4" fill="#10b981" />
+
+            <!-- Upper Arms 1kΩ -->
+            <line x1="255" y1="195" x2="170" y2="236" stroke="#94a3b8" stroke-width="2" />
+            <text x="195" y="206" text-anchor="end" fill="#cbd5e1" font-size="10" font-family="JetBrains Mono">R_A = 1 kΩ</text>
+            <line x1="255" y1="195" x2="310" y2="236" stroke="#94a3b8" stroke-width="2" />
+            <text x="295" y="206" text-anchor="start" fill="#cbd5e1" font-size="10" font-family="JetBrains Mono">R_B = 1 kΩ</text>
+
+            <!-- Midpoint V+ & V- -->
+            <circle cx="170" cy="236" r="4.5" fill="#38bdf8" />
+            <text id="svg-vplus" x="158" y="232" text-anchor="end" fill="#38bdf8" font-size="10" font-weight="700" font-family="JetBrains Mono">V+=0.608V</text>
+            <circle cx="310" cy="236" r="4.5" fill="#f43f5e" />
+            <text id="svg-vminus" x="315" y="226" text-anchor="start" fill="#fb7185" font-size="10" font-weight="700" font-family="JetBrains Mono">V-=0.455V</text>
+
+            <!-- Left Branch: 2-Wire PT100 with explicit lead resistance -->
+            <line x1="170" y1="236" x2="170" y2="262" stroke="#ef4444" stroke-width="2.2" />
+            <rect x="155" y="262" width="30" height="16" rx="3" fill="#0f172a" stroke="#ef4444" stroke-width="1.3" />
+            <text id="svg-rlead1" x="148" y="274" text-anchor="end" fill="#fca5a5" font-size="9" font-family="JetBrains Mono">R_L/2</text>
+            <line x1="170" y1="278" x2="170" y2="294" stroke="#ef4444" stroke-width="2.2" />
+            <rect x="128" y="294" width="84" height="44" rx="6" fill="#0f172a" stroke="#f59e0b" stroke-width="2" />
+            <text x="170" y="312" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="700" font-family="JetBrains Mono">PT100 (2W)</text>
+            <text id="svg-rpt" x="170" y="328" text-anchor="middle" fill="#ffffff" font-size="10" font-family="JetBrains Mono">138.51 Ω</text>
+            <line x1="170" y1="338" x2="170" y2="354" stroke="#e2e8f0" stroke-width="2.2" />
+            <rect x="155" y="354" width="30" height="16" rx="3" fill="#0f172a" stroke="#e2e8f0" stroke-width="1.3" />
+            <text id="svg-rlead2" x="148" y="366" text-anchor="end" fill="#e2e8f0" font-size="9" font-family="JetBrains Mono">R_L/2</text>
+            <line x1="170" y1="370" x2="170" y2="394" stroke="#e2e8f0" stroke-width="2" />
+
+            <!-- Right Branch: 100 Ω Precision + 100 Ω Zero-Trim Pot -->
+            <line x1="310" y1="236" x2="310" y2="288" stroke="#94a3b8" stroke-width="2" />
+            <rect x="273" y="288" width="70" height="36" rx="6" fill="#0f172a" stroke="#10b981" stroke-width="1.8" />
+            <text x="308" y="304" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700" font-family="JetBrains Mono">R_ref</text>
+            <text x="308" y="317" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="JetBrains Mono">100.0 Ω</text>
+            <line x1="310" y1="324" x2="310" y2="342" stroke="#94a3b8" stroke-width="2" />
+            <rect x="273" y="342" width="70" height="32" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 2" />
+            <text x="308" y="357" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="700" font-family="JetBrains Mono">ZERO TRIM</text>
+            <text id="svg-trim-val" x="308" y="369" text-anchor="middle" fill="#cbd5e1" font-size="8.5" font-family="JetBrains Mono">+0.50 Ω pot</text>
+            <line x1="310" y1="374" x2="310" y2="394" stroke="#94a3b8" stroke-width="2" />
+
+            <!-- Common Ground -->
+            <line x1="170" y1="394" x2="310" y2="394" stroke="#94a3b8" stroke-width="2" />
+            <line x1="240" y1="394" x2="240" y2="420" stroke="#94a3b8" stroke-width="2" />
+            <line x1="226" y1="420" x2="254" y2="420" stroke="#94a3b8" stroke-width="2" />
+            <line x1="232" y1="426" x2="248" y2="426" stroke="#94a3b8" stroke-width="1.5" />
+
+            <!-- Signal Wires to In-Amp -->
+            <polyline points="170,236 105,236 105,436 368,436 368,125 402,125" fill="none" stroke="#38bdf8" stroke-width="1.8" class="wire-flow" />
+            <polyline points="310,236 355,236 355,280 402,280" fill="none" stroke="#f43f5e" stroke-width="1.8" class="wire-flow" />
+
+            <!-- STAGE 3: 3-OP-AMP IN-AMP (LM324) + PROTECTION -->
+            <rect x="362" y="14" width="465" height="432" rx="10" fill="rgba(15,23,42,0.85)" stroke="#334155" stroke-width="1.5" />
+            <text x="376" y="34" fill="#38bdf8" font-size="11" font-weight="700" font-family="JetBrains Mono">3. LM324 3-OP-AMP IN-AMP (Av = 7.28)</text>
+
+            <!-- U1A & U1B -->
+            <polygon points="402,95 402,155 456,125" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+            <text x="410" y="121" fill="#38bdf8" font-size="11" font-weight="700" font-family="JetBrains Mono">+</text>
+            <text x="410" y="141" fill="#94a3b8" font-size="11" font-weight="700" font-family="JetBrains Mono">-</text>
+            <text x="422" y="129" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">U1A</text>
+
+            <polygon points="402,245 402,305 456,275" fill="#1e293b" stroke="#f43f5e" stroke-width="2" />
+            <text x="410" y="270" fill="#94a3b8" font-size="11" font-weight="700" font-family="JetBrains Mono">-</text>
+            <text x="410" y="290" fill="#fb7185" font-size="11" font-weight="700" font-family="JetBrains Mono">+</text>
+            <text x="422" y="279" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">U1B</text>
+
+            <!-- Gain Network R2' - R1' - R2' -->
+            <line x1="456" y1="125" x2="490" y2="125" stroke="#94a3b8" stroke-width="1.8" />
+            <line x1="490" y1="125" x2="490" y2="152" stroke="#94a3b8" stroke-width="1.8" />
+            <rect x="479" y="152" width="22" height="28" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+            <text x="474" y="170" text-anchor="end" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">R2'=10k</text>
+            <polyline points="490,180 385,180 385,137 402,137" fill="none" stroke="#94a3b8" stroke-width="1.3" />
+
+            <line x1="490" y1="180" x2="490" y2="188" stroke="#94a3b8" stroke-width="1.8" />
+            <rect x="476" y="188" width="28" height="32" rx="3" fill="#0f172a" stroke="#fbbf24" stroke-width="1.8" />
+            <text x="510" y="201" text-anchor="start" fill="#fbbf24" font-size="9" font-weight="700" font-family="JetBrains Mono">R1'=3.3k</text>
+            <text x="510" y="213" text-anchor="start" fill="#fbbf24" font-size="8.5" font-family="JetBrains Mono">+1k trim</text>
+            <line x1="490" y1="220" x2="490" y2="228" stroke="#94a3b8" stroke-width="1.8" />
+
+            <rect x="479" y="228" width="22" height="28" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+            <text x="474" y="246" text-anchor="end" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">R2'=10k</text>
+            <line x1="490" y1="256" x2="490" y2="275" stroke="#94a3b8" stroke-width="1.8" />
+            <line x1="456" y1="275" x2="490" y2="275" stroke="#94a3b8" stroke-width="1.8" />
+            <polyline points="490,228 385,228 385,266 402,266" fill="none" stroke="#94a3b8" stroke-width="1.3" />
+
+            <!-- Difference Stage R3'=10k, R4'=10k -->
+            <line x1="490" y1="125" x2="536" y2="125" stroke="#94a3b8" stroke-width="1.8" />
+            <rect x="536" y="116" width="34" height="18" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+            <text x="553" y="108" text-anchor="middle" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">R3'=10k</text>
+            <polyline points="570,125 600,125 600,190 622,190" fill="none" stroke="#94a3b8" stroke-width="1.8" />
+
+            <polyline points="600,125 600,76 628,76" fill="none" stroke="#94a3b8" stroke-width="1.5" />
+            <rect x="628" y="67" width="38" height="18" rx="3" fill="#0f172a" stroke="#10b981" stroke-width="1.5" />
+            <text x="647" y="60" text-anchor="middle" fill="#34d399" font-size="9" font-family="JetBrains Mono">R4'=10k</text>
+            <polyline points="666,76 694,76 694,200" fill="none" stroke="#94a3b8" stroke-width="1.5" />
+
+            <line x1="490" y1="275" x2="536" y2="275" stroke="#94a3b8" stroke-width="1.8" />
+            <rect x="536" y="266" width="34" height="18" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+            <text x="553" y="298" text-anchor="middle" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">R3'=10k</text>
+            <polyline points="570,275 600,275 600,210 622,210" fill="none" stroke="#94a3b8" stroke-width="1.8" />
+
+            <line x1="600" y1="275" x2="600" y2="300" stroke="#94a3b8" stroke-width="1.5" />
+            <rect x="589" y="300" width="22" height="30" rx="3" fill="#0f172a" stroke="#10b981" stroke-width="1.5" />
+            <text x="618" y="319" text-anchor="start" fill="#34d399" font-size="9" font-family="JetBrains Mono">R4'=10k</text>
+            <line x1="600" y1="330" x2="600" y2="352" stroke="#94a3b8" stroke-width="1.5" />
+            <line x1="590" y1="352" x2="610" y2="352" stroke="#94a3b8" stroke-width="2" />
+
+            <!-- U2 Output Op-Amp -->
+            <polygon points="622,168 622,232 680,200" fill="#1e293b" stroke="#10b981" stroke-width="2.2" />
+            <text x="629" y="194" fill="#94a3b8" font-size="11" font-weight="700" font-family="JetBrains Mono">-</text>
+            <text x="629" y="214" fill="#10b981" font-size="11" font-weight="700" font-family="JetBrains Mono">+</text>
+            <text x="642" y="204" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">U2</text>
+
+            <!-- Protection & Filter Stage -->
+            <line x1="680" y1="200" x2="718" y2="200" stroke="#10b981" stroke-width="2.2" />
+            <rect x="718" y="191" width="38" height="18" rx="3" fill="#0f172a" stroke="#f59e0b" stroke-width="1.5" />
+            <text x="737" y="183" text-anchor="middle" fill="#fbbf24" font-size="9" font-family="JetBrains Mono">1 kΩ</text>
+            <line x1="756" y1="200" x2="854" y2="200" stroke="#10b981" stroke-width="2.4" class="wire-flow" />
+
+            <!-- 100nF + 5.1V Zener -->
+            <line x1="782" y1="200" x2="782" y2="232" stroke="#94a3b8" stroke-width="1.5" />
+            <line x1="773" y1="232" x2="791" y2="232" stroke="#38bdf8" stroke-width="2" />
+            <line x1="773" y1="238" x2="791" y2="238" stroke="#38bdf8" stroke-width="2" />
+            <line x1="782" y1="238" x2="782" y2="258" stroke="#94a3b8" stroke-width="1.5" />
+            <line x1="773" y1="258" x2="791" y2="258" stroke="#94a3b8" stroke-width="2" />
+            <text x="782" y="274" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="JetBrains Mono">100nF + 1N4733A</text>
+            <text x="782" y="286" text-anchor="middle" fill="#f59e0b" font-size="8" font-family="JetBrains Mono">(5.1V Zener)</text>
+
+            <!-- Live Vout Badge -->
+            <rect x="655" y="362" width="154" height="68" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.8" />
+            <text x="732" y="381" text-anchor="middle" fill="#a7f3d0" font-size="9" font-family="JetBrains Mono">LIVE IN-AMP V_OUT</text>
+            <text id="svg-vout" x="732" y="402" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="700" font-family="JetBrains Mono">1.228 V</text>
+            <text id="svg-vdiff" x="732" y="419" text-anchor="middle" fill="#38bdf8" font-size="9" font-family="JetBrains Mono">Vdiff: 168.7 mV | Av: 7.28</text>
+
+            <!-- STAGE 4: ARDUINO UNO & I2C 16x2 LCD -->
+            <rect x="842" y="14" width="302" height="432" rx="10" fill="rgba(15,23,42,0.85)" stroke="#334155" stroke-width="1.5" />
+            <text x="856" y="34" fill="#38bdf8" font-size="11" font-weight="700" font-family="JetBrains Mono">4. ARDUINO UNO &amp; I2C LCD</text>
+
+            <rect x="858" y="56" width="270" height="176" rx="10" fill="#0c4a6e" stroke="#38bdf8" stroke-width="2" />
+            <text x="993" y="79" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700" font-family="JetBrains Mono">ARDUINO UNO (ATmega328P)</text>
+            <text x="993" y="96" text-anchor="middle" fill="#bae6fd" font-size="9" font-family="JetBrains Mono">10-Bit ADC (0–1023) · 5.00V Ref</text>
+
+            <circle cx="858" cy="200" r="5" fill="#10b981" />
+            <text x="868" y="204" fill="#a7f3d0" font-size="10" font-weight="700" font-family="JetBrains Mono">A0 (Analog In)</text>
+            <text id="svg-adc" x="1116" y="204" text-anchor="end" fill="#fde047" font-size="10" font-weight="700" font-family="JetBrains Mono">ADC: 251</text>
+
+            <text x="885" y="222" text-anchor="middle" fill="#f87171" font-size="9" font-weight="700" font-family="JetBrains Mono">5V</text>
+            <text x="945" y="222" text-anchor="middle" fill="#cbd5e1" font-size="9" font-weight="700" font-family="JetBrains Mono">GND</text>
+            <text x="1015" y="222" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="700" font-family="JetBrains Mono">A4(SDA)</text>
+            <text x="1088" y="222" text-anchor="middle" fill="#c084fc" font-size="9" font-weight="700" font-family="JetBrains Mono">A5(SCL)</text>
+
+            <line x1="885" y1="232" x2="885" y2="292" stroke="#ef4444" stroke-width="2" />
+            <line x1="945" y1="232" x2="945" y2="292" stroke="#94a3b8" stroke-width="2" />
+            <line x1="1015" y1="232" x2="1015" y2="292" stroke="#38bdf8" stroke-width="2" class="wire-flow" />
+            <line x1="1088" y1="232" x2="1088" y2="292" stroke="#c084fc" stroke-width="2" class="wire-flow" />
+
+            <rect x="858" y="292" width="270" height="132" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+            <text x="885" y="309" text-anchor="middle" fill="#f87171" font-size="9" font-family="JetBrains Mono">VCC</text>
+            <text x="945" y="309" text-anchor="middle" fill="#cbd5e1" font-size="9" font-family="JetBrains Mono">GND</text>
+            <text x="1015" y="309" text-anchor="middle" fill="#38bdf8" font-size="9" font-family="JetBrains Mono">SDA</text>
+            <text x="1088" y="309" text-anchor="middle" fill="#c084fc" font-size="9" font-family="JetBrains Mono">SCL</text>
+
+            <rect x="872" y="320" width="242" height="74" rx="6" fill="#0284c7" stroke="#0f172a" stroke-width="2" />
+            <text id="svg-lcd-l1" x="884" y="348" fill="#ffffff" font-size="13" font-weight="700" font-family="JetBrains Mono">Temp: 100.0 C</text>
+            <text id="svg-lcd-l2" x="884" y="375" fill="#e0f2fe" font-size="11" font-weight="600" font-family="JetBrains Mono">V:1.23V ADC: 251</text>
+            <text x="993" y="413" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">I2C Backpack: 0x27 (or 0x3F)</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Complete Wire-by-Wire Connection Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <h3 class="text-sm font-bold uppercase tracking-wider text-white">Wire-by-Wire Hardware Connection Table</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 mono">
+                <th class="py-2.5 px-3">Stage</th>
+                <th class="py-2.5 px-3">From</th>
+                <th class="py-2.5 px-3">To</th>
+                <th class="py-2.5 px-3">Component / Notes</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70 text-slate-200">
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-amber-400 mono">Power</td>
+                <td class="py-2 px-3 mono">12V DC (+)</td>
+                <td class="py-2 px-3 mono">1N4007 Anode → 7805 IN</td>
+                <td class="py-2 px-3 text-slate-400">Reverse polarity protection + feeds LM324 Pin 4 (+12V)</td>
+              </tr>
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-amber-400 mono">Power</td>
+                <td class="py-2 px-3 mono">7805 OUT (+5.00V)</td>
+                <td class="py-2 px-3 mono">Bridge Top Node (V_exc)</td>
+                <td class="py-2 px-3 text-slate-400">Add 10 µF + 100 nF decoupling capacitors to GND</td>
+              </tr>
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-sky-400 mono">Bridge</td>
+                <td class="py-2 px-3 mono">2-Wire PT100 Lead 1</td>
+                <td class="py-2 px-3 mono">Bridge Node V+ (bottom of 1 kΩ R_A)</td>
+                <td class="py-2 px-3 text-slate-400">Connects to LM324 U1A non-inverting (+) input</td>
+              </tr>
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-sky-400 mono">Bridge</td>
+                <td class="py-2 px-3 mono">2-Wire PT100 Lead 2</td>
+                <td class="py-2 px-3 mono">Common Circuit GND</td>
+                <td class="py-2 px-3 text-slate-400">Bottom of 100 Ω R_ref + 100 Ω Zero-Trim pot also ties to GND</td>
+              </tr>
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-sky-400 mono">Bridge</td>
+                <td class="py-2 px-3 mono">100 Ω + 100 Ω Trimpot</td>
+                <td class="py-2 px-3 mono">Bridge Node V- (bottom of 1 kΩ R_B)</td>
+                <td class="py-2 px-3 text-slate-400">Trim at 0 °C (ice bath) until V_diff = 0.00 mV</td>
+              </tr>
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-emerald-400 mono">In-Amp</td>
+                <td class="py-2 px-3 mono">Bridge V-</td>
+                <td class="py-2 px-3 mono">LM324 U1B non-inverting (+)</td>
+                <td class="py-2 px-3 text-slate-400">R2'=R3'=R4'=10 kΩ, R1'=3.3 kΩ + 1 kΩ Span Trimpot (Av=7.28)</td>
+              </tr>
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-emerald-400 mono">Protect</td>
+                <td class="py-2 px-3 mono">LM324 U2 Output</td>
+                <td class="py-2 px-3 mono">1 kΩ → Arduino Pin A0</td>
+                <td class="py-2 px-3 text-slate-400">100 nF cap &amp; 5.1 V Zener (1N4733A) from A0 to GND</td>
+              </tr>
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-purple-400 mono">Display</td>
+                <td class="py-2 px-3 mono">Arduino 5V / GND</td>
+                <td class="py-2 px-3 mono">I2C LCD VCC / GND</td>
+                <td class="py-2 px-3 text-slate-400">Shared ground between analog circuit, Arduino, and LCD</td>
+              </tr>
+              <tr class="hover:bg-slate-800/30">
+                <td class="py-2 px-3 font-bold text-purple-400 mono">Display</td>
+                <td class="py-2 px-3 mono">Arduino A4 (SDA) / A5 (SCL)</td>
+                <td class="py-2 px-3 mono">I2C LCD SDA / SCL</td>
+                <td class="py-2 px-3 text-slate-400">PCF8574 backpack default address: 0x27 (or 0x3F)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 3: ARDUINO CODE                                               -->
+    <!-- ================================================================= -->
+    <div id="view-arduino" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-white">Arduino Uno Readout Sketch</h2>
+              <p class="text-xs text-slate-400">16-sample oversampling, custom ° degree symbol, 16×2 I2C LCD &amp; Serial Monitor.</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <div class="inline-flex rounded-lg bg-slate-950 p-0.5 border border-slate-800">
+                <button id="code-tab-cvd" onclick="setCodeMode('cvd')" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500 text-slate-950 transition">CVD Exact (.ino)</button>
+                <button id="code-tab-linear" onclick="setCodeMode('linear')" class="px-2.5 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-white transition">Linear Scaling (.ino)</button>
+              </div>
+              <button onclick="copyText('arduino-code-display', 'copy-ino-label')" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+                <span id="copy-ino-label">Copy Code</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto max-h-[540px]">
+            <pre><code id="arduino-code-display" class="text-xs text-slate-200 mono leading-relaxed"></code></pre>
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 space-y-4">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-white">Setup &amp; Upload Checklist</h3>
+            <ul class="space-y-3 text-xs text-slate-300">
+              <li class="flex gap-2.5">
+                <span class="text-sky-400 font-bold mono">1.</span>
+                <span><strong>Libraries Needed:</strong> Built-in <span class="mono text-amber-300">Wire.h</span> and <span class="mono text-amber-300">LiquidCrystal_I2C</span> (install via Arduino IDE Library Manager).</span>
+              </li>
+              <li class="flex gap-2.5">
+                <span class="text-sky-400 font-bold mono">2.</span>
+                <span><strong>I2C Address:</strong> Default is <span class="mono text-emerald-300">0x27</span>. If the screen lights up blank, try <span class="mono text-emerald-300">0x3F</span>.</span>
+              </li>
+              <li class="flex gap-2.5">
+                <span class="text-sky-400 font-bold mono">3.</span>
+                <span><strong>Contrast Trim:</strong> Turn the small blue potentiometer on the back of the I2C backpack until characters appear crisp.</span>
+              </li>
+              <li class="flex gap-2.5">
+                <span class="text-sky-400 font-bold mono">4.</span>
+                <span><strong>Calibration:</strong> Use a 100 Ω resistor for 0 °C (adjust Zero-Trim pot to 0.00 V) and 175.86 Ω for 200 °C (adjust Span pot to 5.00 V).</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 4: MATLAB SIMULATION                                          -->
+    <!-- ================================================================= -->
+    <div id="view-matlab" class="hidden space-y-6">
+      <!-- Live 3-Figure MATLAB Plots -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-1">Figure 1: PT100 Resistance R(T)</h3>
+          <p class="text-[11px] text-slate-400 mb-3">Ideal IEC 60751 vs 2-Wire uncompensated</p>
+          <div class="h-60">
+            <canvas id="matlab-fig1"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-1">Figure 2: In-Amp Output V_out(T)</h3>
+          <p class="text-[11px] text-slate-400 mb-3">Actual bridge output vs ideal 0–5 V line</p>
+          <div class="h-60">
+            <canvas id="matlab-fig2"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">Figure 3: Temperature Error (°C)</h3>
+          <p class="text-[11px] text-slate-400 mb-3">Linear vs 2-Wire Untrimmed vs CVD + Trim</p>
+          <div class="h-60">
+            <canvas id="matlab-fig3"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Runnable MATLAB .m Script Viewer -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h3 class="text-sm font-bold uppercase tracking-wider text-white">MATLAB Simulation Script (<span class="mono text-sky-400">pt100_simulation.m</span>)</h3>
+            <p class="text-xs text-slate-400">Generates all 3 subplots using Callendar-Van Dusen physics, 2-wire lead resistance, and Av = 7.28.</p>
+          </div>
+          <button onclick="copyText('matlab-code-display', 'copy-mat-label')" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition self-start sm:self-auto">
+            <span id="copy-mat-label">Copy MATLAB Script</span>
+          </button>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 overflow-x-auto max-h-[420px]">
+          <pre><code id="matlab-code-display" class="text-xs text-slate-200 mono leading-relaxed"></code></pre>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & GLOBAL STATE
+    // =========================================================================
+    const R0 = 100.0;
+    const CVD_A = 3.9083e-3;
+    const CVD_B = -5.775e-7;
+    const V_EXC = 5.0;       // Regulated 7805 bridge excitation (V)
+    const R_TOP = 1000.0;    // Upper bridge resistors R_A = R_B (Ω)
+    const R_REF = 100.0;     // Precision 0°C reference resistor (Ω)
+    const AV_GAIN = 7.28;    // LM324 3-Op-Amp In-Amp Gain (V/V)
+
+    let algoMode = 'cvd';    // 'cvd' or 'linear'
+    let codeMode = 'cvd';    // 'cvd' or 'linear'
+    let fig1Chart = null;
+    let fig2Chart = null;
+    let fig3Chart = null;
+
+    function calcPt100(T) {
+      return R0 * (1 + CVD_A * T + CVD_B * T * T);
+    }
+
+    function inverseCVD(rEst) {
+      if (rEst <= R0) return (rEst - R0) / (R0 * CVD_A);
+      const disc = CVD_A * CVD_A - 4 * CVD_B * (1 - rEst / R0);
+      return disc >= 0 ? (-CVD_A + Math.sqrt(disc)) / (2 * CVD_B) : 0;
+    }
+
+    function evaluatePoint(T, rLead, trimOn, mode) {
+      const rIdeal = calcPt100(T);
+      const rLeft = rIdeal + rLead;
+      const rRight = trimOn ? (R_REF + rLead) : R_REF;
+
+      const vPlus = V_EXC * (rLeft / (R_TOP + rLeft));
+      const vMinus = V_EXC * (rRight / (R_TOP + rRight));
+      const vDiff = vPlus - vMinus;
+      const vOutRaw = vDiff * AV_GAIN;
+      const vOutClamped = Math.min(5.0, Math.max(0.0, vOutRaw));
+      const adcRaw = Math.round((vOutClamped / 5.0) * 1023);
+      const vAdc = (adcRaw / 1023.0) * 5.0;
+
+      // Apparent temperature from selected Arduino mode
+      let tRead = 0;
+      if (mode === 'linear') {
+        tRead = (vAdc / 5.0) * 200.0;
+      } else {
+        const vDiffEst = vAdc / AV_GAIN;
+        const rRightAssumed = trimOn ? (R_REF + rLead) : R_REF;
+        const vRightEst = V_EXC * (rRightAssumed / (R_TOP + rRightAssumed));
+        const vLeftEst = vRightEst + vDiffEst;
+        const ratio = Math.min(0.95, Math.max(0.0, vLeftEst / V_EXC));
+        const rLeftEst = (ratio * R_TOP) / (1.0 - ratio);
+        const rRtdEst = rLeftEst - (trimOn ? rLead : 0.0);
+        tRead = inverseCVD(rRtdEst);
+      }
+
+      // Pure 2-wire lead resistance error (°C)
+      const leadErrC = trimOn ? 0.0 : (rLead / 0.3793);
+      const vIdeal = (T / 200.0) * 5.0;
+
+      return { T, rIdeal, rLeft, vPlus, vMinus, vDiff, vOutRaw, vOutClamped, adcRaw, vAdc, tRead, leadErrC, vIdeal };
+    }
+
+    // Render 16 characters into 16x2 LCD grid
+    function renderLcd(id, text) {
+      const el = document.getElementById(id);
+      const str = text.padEnd(16, ' ').slice(0, 16);
+      el.innerHTML = '';
+      for (let i = 0; i < 16; i++) {
+        const cell = document.createElement('span');
+        cell.className = 'lcd-cell py-1 inline-block';
+        cell.textContent = str[i] === ' ' ? '\u00A0' : str[i];
+        el.appendChild(cell);
+      }
+    }
+
+    function updateAll() {
+      const T = parseFloat(document.getElementById('temp-slider').value) || 0;
+      const rLead = parseFloat(document.getElementById('lead-slider').value) || 0;
+      const trimOn = document.getElementById('trim-toggle').checked;
+
+      document.getElementById('temp-display-badge').textContent = `${T.toFixed(1)} °C`;
+      document.getElementById('lead-val-badge').textContent = `${rLead.toFixed(2)} Ω`;
+
+      const p = evaluatePoint(T, rLead, trimOn, algoMode);
+
+      // Update KPI Cards
+      document.getElementById('kpi-rtd').textContent = p.rIdeal.toFixed(2);
+      document.getElementById('kpi-rtd-sub').textContent = `At ${T.toFixed(1)} °C · +${rLead.toFixed(2)} Ω lead`;
+      document.getElementById('kpi-vdiff').textContent = (p.vDiff * 1000).toFixed(1);
+      document.getElementById('kpi-vout').textContent = p.vOutRaw.toFixed(3);
+
+      const errEl = document.getElementById('kpi-lead-err');
+      const errSub = document.getElementById('kpi-lead-sub');
+      if (trimOn) {
+        errEl.textContent = '0.00';
+        errEl.className = 'text-2xl font-bold text-emerald-400 mono';
+        errSub.textContent = 'Zero-Trim Calibrated (ON)';
+        errSub.className = 'text-[11px] text-emerald-400 mt-1 mono';
+      } else {
+        errEl.textContent = `+${p.leadErrC.toFixed(2)}`;
+        errEl.className = 'text-2xl font-bold text-rose-400 mono';
+        errSub.textContent = `Untrimmed (+${rLead.toFixed(2)} Ω offset)`;
+        errSub.className = 'text-[11px] text-rose-400 mt-1 mono';
+      }
+
+      // Update 16x2 I2C LCD
+      const tFormatted = p.tRead.toFixed(1).padStart(5, ' ');
+      const line1 = `Temp: ${tFormatted} \u00B0C `;
+      const line2 = `V:${p.vAdc.toFixed(2)}V ADC:${String(p.adcRaw).padStart(4, ' ')}`;
+      renderLcd('lcd-line-0', line1);
+      renderLcd('lcd-line-1', line2);
+
+      // Update Serial Monitor
+      const totalErr = p.tRead - T;
+      const errSign = totalErr >= 0 ? '+' : '';
+      document.getElementById('serial-output').innerHTML = `
+        <div>&gt; T_true: ${T.toFixed(1)} C | R_pt100: ${p.rIdeal.toFixed(2)} Ohm | V_out: ${p.vOutRaw.toFixed(3)} V | ADC: ${p.adcRaw}/1023</div>
+        <div class="text-sky-300">&gt; LCD_Readout: ${p.tRead.toFixed(2)} C | Mode: ${algoMode.toUpperCase()} | Trim: ${trimOn ? 'ON' : 'OFF'} | Error: ${errSign}${totalErr.toFixed(2)} C</div>
+      `;
+
+      // Update SVG Schematic Live Node Voltages
+      document.getElementById('svg-vplus').textContent = `V+=${p.vPlus.toFixed(3)}V`;
+      document.getElementById('svg-vminus').textContent = `V-=${p.vMinus.toFixed(3)}V`;
+      document.getElementById('svg-rpt').textContent = `${p.rIdeal.toFixed(2)} Ω`;
+      document.getElementById('svg-rlead1').textContent = `${(rLead / 2).toFixed(2)}Ω`;
+      document.getElementById('svg-rlead2').textContent = `${(rLead / 2).toFixed(2)}Ω`;
+      document.getElementById('svg-trim-val').textContent = trimOn ? `+${rLead.toFixed(2)} Ω pot` : `0.00 Ω (OFF)`;
+      document.getElementById('svg-vout').textContent = `${p.vOutRaw.toFixed(3)} V`;
+      document.getElementById('svg-vdiff').textContent = `Vdiff: ${(p.vDiff * 1000).toFixed(1)} mV | Av: 7.28`;
+      document.getElementById('svg-adc').textContent = `ADC: ${p.adcRaw}`;
+      document.getElementById('svg-lcd-l1').textContent = `Temp: ${tFormatted} C`;
+      document.getElementById('svg-lcd-l2').textContent = `V:${p.vAdc.toFixed(2)}V ADC:${String(p.adcRaw).padStart(4, ' ')}`;
+
+      // Update MATLAB Charts
+      updateMatlabCharts(rLead, trimOn);
+    }
+
+    function setTemp(val) {
+      document.getElementById('temp-slider').value = val;
+      updateAll();
+    }
+
+    function setAlgo(mode) {
+      algoMode = mode;
+      const bCvd = document.getElementById('btn-algo-cvd');
+      const bLin = document.getElementById('btn-algo-linear');
+      const hint = document.getElementById('algo-hint');
+      if (mode === 'cvd') {
+        bCvd.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500 text-slate-950 transition';
+        bLin.className = 'px-2.5 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-white transition';
+        hint.innerHTML = '<strong class="text-sky-300">CVD Exact (Quadratic Inverse):</strong> Solves the Wheatstone bridge divider equation and Callendar-Van Dusen quadratic on the Arduino for minimal error across 0–200 °C.';
+      } else {
+        bLin.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 transition';
+        bCvd.className = 'px-2.5 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-white transition';
+        hint.innerHTML = '<strong class="text-amber-300">Linear Scaling:</strong> Uses simple <span class="mono">T = (V_out / 5.0) * 200.0</span>. Easy to read, with ~2.7 °C mid-scale nonlinearity.';
+      }
+      updateAll();
+    }
+
+    function setLcdTheme(theme) {
+      const scr = document.getElementById('lcd-screen');
+      const bBlue = document.getElementById('lcd-btn-blue');
+      const bGreen = document.getElementById('lcd-btn-green');
+      if (theme === 'blue') {
+        scr.className = 'lcd-screen-blue rounded-xl p-3 sm:p-5 border-4 border-slate-950 transition-all duration-300';
+        bBlue.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-sky-600 text-white transition';
+        bGreen.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 text-slate-300 hover:text-white transition';
+      } else {
+        scr.className = 'lcd-screen-green rounded-xl p-3 sm:p-5 border-4 border-slate-950 transition-all duration-300';
+        bGreen.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-lime-600 text-white transition';
+        bBlue.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-800 text-slate-300 hover:text-white transition';
+      }
+    }
+
+    function switchTab(tab) {
+      ['simulator', 'schematic', 'arduino', 'matlab'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        document.getElementById(`tab-${t}`).className = 'tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition whitespace-nowrap';
+      });
+      document.getElementById(`view-${tab}`).classList.remove('hidden');
+      document.getElementById(`tab-${tab}`).className = 'tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-sky-500 text-slate-950 transition whitespace-nowrap';
+      if (tab === 'matlab') {
+        updateMatlabCharts(parseFloat(document.getElementById('lead-slider').value) || 0, document.getElementById('trim-toggle').checked);
+      }
+    }
+
+    // =========================================================================
+    // MATLAB SIMULATION CHARTS (CHART.JS)
+    // =========================================================================
+    function updateMatlabCharts(rLead, trimOn) {
+      const temps = [];
+      const rIdealArr = [];
+      const r2WireArr = [];
+      const vActualArr = [];
+      const vIdealArr = [];
+      const errLinearArr = [];
+      const errUntrimmedArr = [];
+      const errCvdTrimArr = [];
+
+      for (let t = 0; t <= 200; t += 10) {
+        const ptCurrent = evaluatePoint(t, rLead, trimOn, algoMode);
+        const ptLinear = evaluatePoint(t, rLead, trimOn, 'linear');
+        const ptUntrimmed = evaluatePoint(t, rLead, false, 'cvd');
+        const ptCvdTrim = evaluatePoint(t, rLead, true, 'cvd');
+
+        temps.push(t);
+        rIdealArr.push(Number(ptCurrent.rIdeal.toFixed(2)));
+        r2WireArr.push(Number((ptCurrent.rIdeal + rLead).toFixed(2)));
+        vActualArr.push(Number(ptCurrent.vOutRaw.toFixed(3)));
+        vIdealArr.push(Number(ptCurrent.vIdeal.toFixed(3)));
+        errLinearArr.push(Number((ptLinear.tRead - t).toFixed(2)));
+        errUntrimmedArr.push(Number((ptUntrimmed.tRead - t).toFixed(2)));
+        errCvdTrimArr.push(Number((ptCvdTrim.tRead - t).toFixed(2)));
+      }
+
+      const baseOpts = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#cbd5e1', font: { family: 'Inter', size: 10 }, boxWidth: 12 } }
+        },
+        scales: {
+          x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: '#1e293b' }, title: { display: true, text: 'T (°C)', color: '#94a3b8', font: { size: 10 } } },
+          y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: '#1e293b' } }
+        }
+      };
+
+      if (!fig1Chart) {
+        fig1Chart = new Chart(document.getElementById('matlab-fig1').getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: temps,
+            datasets: [
+              { label: 'Ideal PT100 (Ω)', data: rIdealArr, borderColor: '#38bdf8', tension: 0.25, pointRadius: 2 },
+              { label: '2-Wire + R_lead (Ω)', data: r2WireArr, borderColor: '#f43f5e', borderDash: [4, 3], tension: 0.25, pointRadius: 0 }
+            ]
+          },
+          options: baseOpts
+        });
+      } else {
+        fig1Chart.data.datasets[0].data = rIdealArr;
+        fig1Chart.data.datasets[1].data = r2WireArr;
+        fig1Chart.update('none');
+      }
+
+      if (!fig2Chart) {
+        fig2Chart = new Chart(document.getElementById('matlab-fig2').getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: temps,
+            datasets: [
+              { label: 'Bridge + In-Amp V_out (V)', data: vActualArr, borderColor: '#10b981', tension: 0.25, pointRadius: 2 },
+              { label: 'Ideal Linear 0–5V', data: vIdealArr, borderColor: '#f59e0b', borderDash: [4, 3], tension: 0, pointRadius: 0 }
+            ]
+          },
+          options: baseOpts
+        });
+      } else {
+        fig2Chart.data.datasets[0].data = vActualArr;
+        fig2Chart.data.datasets[1].data = vIdealArr;
+        fig2Chart.update('none');
+      }
+
+      if (!fig3Chart) {
+        fig3Chart = new Chart(document.getElementById('matlab-fig3').getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: temps,
+            datasets: [
+              { label: 'Linear Scaling Err (°C)', data: errLinearArr, borderColor: '#f59e0b', tension: 0.25, pointRadius: 2 },
+              { label: '2-Wire Untrimmed Err (°C)', data: errUntrimmedArr, borderColor: '#f43f5e', borderDash: [4, 3], tension: 0.25, pointRadius: 0 },
+              { label: 'CVD + Zero-Trim Err (°C)', data: errCvdTrimArr, borderColor: '#10b981', tension: 0.25, pointRadius: 2 }
+            ]
+          },
+          options: baseOpts
+        });
+      } else {
+        fig3Chart.data.datasets[0].data = errLinearArr;
+        fig3Chart.data.datasets[1].data = errUntrimmedArr;
+        fig3Chart.data.datasets[2].data = errCvdTrimArr;
+        fig3Chart.update('none');
+      }
+    }
+
+    // =========================================================================
+    // CODE TEMPLATES (ARDUINO & MATLAB)
+    // =========================================================================
+    const arduinoCode = {
+      cvd: `/*
+ * Tempurature Transducer — 2-Wire PT100 RTD (0-200 C -> 0-5 V -> Arduino + I2C LCD)
+ * Mode: CVD Exact (Callendar-Van Dusen Quadratic Inverse) + 16-Sample Oversampling
+ * Hardware: LM324 (Av = 7.28), 7805 (V_exc = 5.0V), 1kΩ + 100nF + 5.1V Zener -> A0
+ * LCD: I2C 16x2 (0x27 or 0x3F) -> SDA: A4, SCL: A5, VCC: 5V, GND: GND
+ */
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <math.h>
+
+LiquidCrystal_I2C lcd(0x27, 16, 2); // Change to 0x3F if blank
+
+const int SENSOR_PIN = A0;
+const float V_EXC    = 5.00;    // Regulated 7805 bridge excitation
+const float R_TOP    = 1000.0;  // Upper bridge resistors (1 kOhm)
+const float R_REF    = 100.0;   // 0 C reference resistor (trimmed for 2-wire R_lead)
+const float AMP_GAIN = 7.28;    // LM324 3-Op-Amp In-Amp Gain
+
+const float R0    = 100.0;
+const float CVD_A = 3.9083e-3;
+const float CVD_B = -5.775e-7;
+
+byte degChar[8] = {0b00110,0b01001,0b01001,0b00110,0b00000,0b00000,0b00000,0b00000};
+
+void setup() {
+  Serial.begin(9600);
+  lcd.init();
+  lcd.backlight();
+  lcd.createChar(0, degChar);
+  lcd.setCursor(0, 0);
+  lcd.print("PT100 Transducer");
+  lcd.setCursor(0, 1);
+  lcd.print("Range: 0-200 ");
+  lcd.write(byte(0));
+  lcd.print("C ");
+  delay(1200);
+  lcd.clear();
+}
+
+void loop() {
+  long sum = 0;
+  for (int i = 0; i < 16; i++) {
+    sum += analogRead(SENSOR_PIN);
+    delay(4);
+  }
+  float adcAvg = sum / 16.0;
+  float vOut = (adcAvg / 1023.0) * 5.00;
+
+  // Invert bridge equation and Callendar-Van Dusen quadratic
+  float vDiff  = vOut / AMP_GAIN;
+  float vRight = V_EXC * (R_REF / (R_TOP + R_REF));
+  float vLeft  = constrain(vRight + vDiff, 0.0, V_EXC * 0.95);
+  float ratio  = vLeft / V_EXC;
+  float rPt100 = (ratio * R_TOP) / (1.0 - ratio);
+
+  float tempC;
+  if (rPt100 <= R0) {
+    tempC = (rPt100 - R0) / (R0 * CVD_A);
+  } else {
+    float disc = CVD_A * CVD_A - 4.0 * CVD_B * (1.0 - rPt100 / R0);
+    tempC = (-CVD_A + sqrt(max(0.0f, disc))) / (2.0 * CVD_B);
+  }
+
+  lcd.setCursor(0, 0);
+  lcd.print("Temp: ");
+  if (tempC < 100.0 && tempC >= 0.0) lcd.print(" ");
+  if (tempC < 10.0  && tempC >= 0.0) lcd.print(" ");
+  lcd.print(tempC, 1);
+  lcd.print(" ");
+  lcd.write(byte(0));
+  lcd.print("C  ");
+
+  lcd.setCursor(0, 1);
+  lcd.print("V:");
+  lcd.print(vOut, 2);
+  lcd.print("V ADC:");
+  lcd.print((int)round(adcAvg));
+  lcd.print("   ");
+
+  Serial.print("T: "); Serial.print(tempC, 2);
+  Serial.print(" C | V_out: "); Serial.print(vOut, 3);
+  Serial.print(" V | ADC: "); Serial.println((int)round(adcAvg));
+  delay(400);
+}`,
+      linear: `/*
+ * Tempurature Transducer — 2-Wire PT100 RTD (Linear Scaling Mode)
+ * Maps 0.00-5.00 V directly to 0.0-200.0 C (25 mV/C)
+ */
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+const int SENSOR_PIN = A0;
+
+byte degChar[8] = {0b00110,0b01001,0b01001,0b00110,0b00000,0b00000,0b00000,0b00000};
+
+void setup() {
+  Serial.begin(9600);
+  lcd.init();
+  lcd.backlight();
+  lcd.createChar(0, degChar);
+}
+
+void loop() {
+  long sum = 0;
+  for (int i = 0; i < 16; i++) {
+    sum += analogRead(SENSOR_PIN);
+    delay(4);
+  }
+  float adcAvg = sum / 16.0;
+  float vOut   = (adcAvg / 1023.0) * 5.00;
+  float tempC  = (vOut / 5.00) * 200.0;
+
+  lcd.setCursor(0, 0);
+  lcd.print("Temp: ");
+  if (tempC < 100.0 && tempC >= 0.0) lcd.print(" ");
+  if (tempC < 10.0  && tempC >= 0.0) lcd.print(" ");
+  lcd.print(tempC, 1);
+  lcd.print(" ");
+  lcd.write(byte(0));
+  lcd.print("C  ");
+
+  lcd.setCursor(0, 1);
+  lcd.print("V:");
+  lcd.print(vOut, 2);
+  lcd.print("V ADC:");
+  lcd.print((int)round(adcAvg));
+  lcd.print("   ");
+
+  Serial.print("T: "); Serial.print(tempC, 2);
+  Serial.print(" C | V_out: "); Serial.print(vOut, 3);
+  Serial.print(" V | ADC: "); Serial.println((int)round(adcAvg));
+  delay(400);
+}`
+    };
+
+    const matlabScript = `%% Tempurature Transducer — 2-Wire PT100 RTD Simulation
+% IEC 60751 Callendar-Van Dusen + Wheatstone Bridge + LM324 In-Amp (Av = 7.28)
+clear; clc; close all;
+
+T = linspace(0, 200, 201);     % Temperature range (0 to 200 C)
+R0 = 100.0;                    % PT100 resistance at 0 C (Ohms)
+A = 3.9083e-3;                 % CVD coefficient A
+B = -5.775e-7;                 % CVD coefficient B
+V_exc = 5.0;                   % Regulated 7805 bridge excitation (V)
+R_top = 1000.0;                % Upper bridge resistors (Ohms)
+R_ref = 100.0;                 % Reference resistor at 0 C (Ohms)
+Av = 7.28;                     % Instrumentation amplifier gain (LM324)
+R_lead = 0.5;                  % Total 2-wire lead resistance (Ohms)
+
+% 1. PT100 Resistance (Ideal vs 2-Wire)
+R_ideal = R0 * (1 + A.*T + B.*(T.^2));
+R_2wire = R_ideal + R_lead;
+
+% 2. Bridge Output & In-Amp Output (Untrimmed vs Zero-Trimmed)
+V_plus_untrim = V_exc * (R_2wire ./ (R_top + R_2wire));
+V_minus_untrim = V_exc * (R_ref / (R_top + R_ref));
+V_out_untrim = (V_plus_untrim - V_minus_untrim) * Av;
+
+V_minus_trim = V_exc * ((R_ref + R_lead) / (R_top + R_ref + R_lead));
+V_out_trim = (V_plus_untrim - V_minus_trim) * Av;
+V_ideal = (T / 200.0) * 5.0;
+
+% 3. Temperature Error Curves
+T_linear_trim = (V_out_trim / 5.0) * 200.0;
+err_linear = T_linear_trim - T;
+err_untrim = (R_lead / 0.3793) * ones(size(T));
+err_cvd_trim = zeros(size(T));
+
+% Plot All 3 Figures
+figure('Name','2-Wire PT100 Transducer Simulation','Color','w');
+
+subplot(1,3,1);
+plot(T, R_ideal, 'b-', 'LineWidth', 1.8); hold on;
+plot(T, R_2wire, 'r--', 'LineWidth', 1.5);
+grid on; xlabel('Temperature (°C)'); ylabel('Resistance (\\Omega)');
+title('PT100 Resistance R(T)'); legend('Ideal PT100','2-Wire + R_{lead}','Location','northwest');
+
+subplot(1,3,2);
+plot(T, V_out_trim, 'g-', 'LineWidth', 1.8); hold on;
+plot(T, V_ideal, 'k--', 'LineWidth', 1.5);
+grid on; xlabel('Temperature (°C)'); ylabel('Output Voltage (V)');
+title('In-Amp Output V_{out}(T)'); legend('Actual V_{out}','Ideal 0-5V','Location','northwest');
+
+subplot(1,3,3);
+plot(T, err_linear, 'm-', 'LineWidth', 1.6); hold on;
+plot(T, err_untrim, 'r--', 'LineWidth', 1.5);
+plot(T, err_cvd_trim, 'b-', 'LineWidth', 1.6);
+grid on; xlabel('Temperature (°C)'); ylabel('Error (°C)');
+title('Temperature Error (°C)'); legend('Linear Err','2W Untrimmed','CVD + Trim','Location','best');`;
+
+    function setCodeMode(mode) {
+      codeMode = mode;
+      const bC = document.getElementById('code-tab-cvd');
+      const bL = document.getElementById('code-tab-linear');
+      if (mode === 'cvd') {
+        bC.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500 text-slate-950 transition';
+        bL.className = 'px-2.5 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-white transition';
+      } else {
+        bL.className = 'px-2.5 py-1 text-xs font-semibold rounded-md bg-amber-500 text-slate-950 transition';
+        bC.className = 'px-2.5 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-white transition';
+      }
+      document.getElementById('arduino-code-display').textContent = arduinoCode[mode];
+    }
+
+    function copyText(elementId, labelId) {
+      const text = document.getElementById(elementId).textContent;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        const lbl = document.getElementById(labelId);
+        const orig = lbl.textContent;
+        lbl.textContent = 'Copied!';
+        setTimeout(() => { lbl.textContent = orig; }, 1800);
+      } catch (e) {
+        console.error(e);
+      }
+      document.body.removeChild(ta);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('arduino-code-display').textContent = arduinoCode.cvd;
+      document.getElementById('matlab-code-display').textContent = matlabScript;
+      updateAll();
+    });
+  </script>
+</body>
+</html>

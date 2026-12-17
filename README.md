@@ -1,40 +1,33 @@
-# Temperature Transducer
+# PT100 Temperature Transducer
 
-Interactive engineering workbench for a 2-wire PT100 RTD temperature transducer with Arduino readout, MATLAB model, circuit documentation, and calibration planning. Target range: 0–200 °C; intended conditioned output: 0–5 V.
+An interactive, single-file web workbench for a **2-wire PT100 RTD temperature-transducer project**. The site below is taken from the exported website source and includes the interactive controls, wiring/schematic view, Arduino sketch viewer, and MATLAB-style simulation charts.
 
-## Interactive workbench
+## Open the website
 
-Open the [PT100 Workbench HTML](WebDashboard/pt100_workbench.html) for an interactive temperature slider, PT100 resistance calculation, 2-wire lead-resistance comparison, ideal output/ADC preview, simulated 16×2 LCD and Serial Monitor, wiring map, Arduino sketch, calibration table, curves, purchase checklist, and build-validation checklist.
+Open index.html locally in a modern browser, or use GitHub Pages to publish it as a static site. The page loads Tailwind CSS, Chart.js, and Google Fonts from CDNs, so an internet connection is needed for those external assets.
 
-The workbench is a standalone HTML file. You can download it from GitHub and open it in a browser; no package installation is required for that page.
+## Website screenshots
 
-## Project folders
+### Simulator and live display
+![PT100 simulator and display](images/dashboard-simulator.png)
 
-- `Arduino/` — Arduino sketch for reading the conditioned voltage.
-- `MATLAB/` — PT100 resistance curve and ideal transfer-function model.
-- `Circuit/` — conceptual block diagram and component-selection notes.
-- `Documentation/` — design procedure, build guide, BOM, test plan, limitations and safety.
-- `WebDashboard/` — React/Vite dashboard and standalone interactive workbench.
-- `images/` — illustrative project previews.
+### Schematic and wiring
+![PT100 schematic and wiring](images/dashboard-schematic.png)
 
-## Important engineering notes
+### Code and analysis views
+![Arduino code and MATLAB analysis views](images/dashboard-code-and-analysis.png)
 
-- The Arduino sketch's 0–5 V to 0–200 °C mapping is idealized and must be calibrated to the real circuit.
-- A 2-wire PT100 includes lead-wire resistance in the measurement, creating temperature error. A zero trim may compensate one point but is not true automatic lead compensation.
-- Validate excitation current/self-heating, amplifier input common-mode range and output swing, supply rails, input protection, and multi-point calibration before reporting accuracy.
-- The screenshot documents the website's current UI. Simulated readings shown in it are not measured hardware results, and the circuit is not a fabrication-ready schematic.
-- Confirm the final topology and component values before buying amplifier-specific parts.
+## What is included
 
-## Live website screenshot
+- **Simulator & Display:** temperature and lead-resistance controls, preset temperatures, zero-trim toggle, scaling-mode toggle, live telemetry, LCD preview, and serial-monitor-style output.
+- **Schematic & Wiring:** interactive schematic with node values tied to the current simulation inputs.
+- **Arduino Code:** on-page CVD-exact and linear-scaling sketch views with a copy button.
+- **MATLAB Simulation:** charts for PT100 resistance, conditioned output, and temperature error, plus a script viewer.
 
-This is a **real screenshot captured from the Gemini PT100 workbench open in the browser**, not a recreated mockup.
+## Important engineering note
 
-![Live Gemini PT100 workbench overview screenshot](images/gemini-workbench-live-overview.png)
+This is a **software simulation and design aid**, not proof of a tested physical circuit. Confirm the circuit topology, component values, amplifier headroom, calibration, and Arduino input scaling before connecting hardware. Do **not** connect a raw PT100 directly to an Arduino analog input; use an appropriate signal-conditioning circuit. Values shown by the dashboard are simulated, not measured hardware results.
 
-### Live workbench — detailed browser view
+## Source
 
-![Live Gemini PT100 workbench detailed screenshot](images/gemini-workbench-live-detail.png)
-
-## Build guide
-
-See [Documentation/build-guide-and-bom.md](Documentation/build-guide-and-bom.md) for the system signal chain, Arduino/LCD pin mapping, purchase planning list, and bench validation sequence.
+The complete exported website is in index.html. Most styling, interface markup, simulation logic, code viewers, and charts are contained in that file.
